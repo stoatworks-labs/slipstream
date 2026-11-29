@@ -18,9 +18,22 @@ namespace slipstream
     returns -- a buffer that would not allocate, a shader that did not compile,
     a sample count of one -- and every one of them has to put the state back.
     Doing that by hand at each `return` is how one of them ends up missing it.
+
+    It covers what a host may have bound and finds again, not only what the
+    host is promised by default: the program, every texture unit the passes
+    use and the active one, both framebuffers, the vertex array and array
+    buffer, blend, viewport, clear colour, colour mask and pixel alignments.
+    The SDK's `Scoped*` helpers and `unbindTextureUnits` leave 0 behind, not
+    what was there. InitGL is guarded too: building the quad through ffglex
+    leaves the vertex array and array buffer at 0, and the tables texture 0
+    on the active unit, which on a host with its own bound is its own taken
+    away. DeInitGL only deletes, and binds nothing (`sliptest --state`).
 */
 struct SavedGLState
 {
+	/// Texture units saved and restored: the passes bind 0 to 4.
+	static constexpr int kUnits = 8;
+
 	GLint viewport[ 4 ];
 	GLboolean blend;
 	GLint blendSrcRGB;
@@ -36,6 +49,11 @@ struct SavedGLState
 	GLint arrayBuffer;
 	GLint activeTexture;
 	GLboolean colourMask[ 4 ];
+	GLint blendEquationRGB, blendEquationAlpha;
+	GLint program;
+	GLint drawFramebuffer, readFramebuffer;
+	GLint textures[ kUnits ];
+	GLint packAlignment, unpackAlignment;
 
 	void Capture()
 	{
@@ -65,6 +83,19 @@ struct SavedGLState
 		//The count pass turns colour writes off; a host that found them off
 		//would draw nothing after us.
 		glGetBooleanv( GL_COLOR_WRITEMASK, colourMask );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &blendEquationRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &blendEquationAlpha );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &textures[ unit ] );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlignment );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlignment );
 	}
 
 	void Restore() const
@@ -90,8 +121,19 @@ struct SavedGLState
 		//across plugin calls would otherwise find it gone.
 		glBindVertexArray( static_cast< GLuint >( vertexArray ) );
 		glBindBuffer( GL_ARRAY_BUFFER, static_cast< GLuint >( arrayBuffer ) );
-		glActiveTexture( static_cast< GLenum >( activeTexture ) );
 		glColorMask( colourMask[ 0 ], colourMask[ 1 ], colourMask[ 2 ], colourMask[ 3 ] );
+		glBlendEquationSeparate( static_cast< GLenum >( blendEquationRGB ), static_cast< GLenum >( blendEquationAlpha ) );
+		glUseProgram( static_cast< GLuint >( program ) );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFramebuffer ) );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFramebuffer ) );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( textures[ unit ] ) );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glPixelStorei( GL_PACK_ALIGNMENT, packAlignment );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, unpackAlignment );
 	}
 };
 
@@ -154,10 +196,12 @@ inline void bindUnit( int unit, GLuint texture )
 	glBindTexture( GL_TEXTURE_2D, texture );
 }
 
-/// Additive. The stars are splatted into the exposure with this: light adds.
+/// Additive. The stars are splatted into the exposure with this: light adds
+/// (whatever equation a host left: the guard puts its own back).
 inline void setAdditiveBlend()
 {
 	glEnable( GL_BLEND );
+	glBlendEquation( GL_FUNC_ADD );
 	glBlendFunc( GL_ONE, GL_ONE );
 }
 

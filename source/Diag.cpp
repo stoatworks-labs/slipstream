@@ -7,6 +7,9 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
+	#include <sys/types.h>
 #endif
 
 namespace slipstream::diag
@@ -67,8 +70,14 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	// mkdir(2) a component at a time, as `mkdir -p` would, and no shell: a
+	// shell is a fork of the whole host, on its GL thread, and a quote in the
+	// path broke the command, so the log went nowhere (sliptest --diag). A
+	// component that is already there fails with EEXIST, which is fine; any
+	// other failure leaves the log unopened, as it always did.
+	for( std::string::size_type slash = path.find( '/', 1 ); slash != std::string::npos; slash = path.find( '/', slash + 1 ) )
+		::mkdir( path.substr( 0, slash ).c_str(), 0755 );
+	::mkdir( path.c_str(), 0755 );
 #endif
 }
 

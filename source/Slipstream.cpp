@@ -1,5 +1,7 @@
 #include "Slipstream.h"
 
+#include "ArenaPresets.h"
+
 #include "Blackbody.h"
 #include "Diag.h"
 #include "GLState.h"
@@ -36,6 +38,13 @@ constexpr int kClockVotes = 4;
 /// Host seconds. A bigger forward step, or any backward one, is a jump -- a
 /// clip trigger or a scrub -- and no time passes across it.
 constexpr double kMaxFrameDelta = 1.0;
+/// A draw whose host time moved by less than this (and not backwards) is the
+/// host drawing the same instant again -- Resolume's preview, output and
+/// thumbnails -- and not a frame: it draws what the last frame drew and
+/// advances nothing. More than kMaxRepeats in a row is a stopped clock, and
+/// that call counts. The fleet's numbers.
+constexpr double kRepeatSeconds = 0.0005;
+constexpr int kMaxRepeats       = 8;
 
 /// Light levels, at Exposure 0 EV. A star's whole light is its luminosity
 /// times its flux, so these are the only free scales in the picture.
@@ -95,6 +104,18 @@ static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount,
                "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	slipstream::diag::init();
+	slipstream::diag::info( message );
+}
+} // namespace
+
 SlipstreamPlugin::SlipstreamPlugin( bool effect ) :
 	isEffect( effect ),
 	hostOrder( HostOrder( effect ) )
@@ -194,6 +215,10 @@ SlipstreamPlugin::SlipstreamPlugin( bool effect ) :
 		}
 		SetParamGroup( host, GroupOf( id ) );
 	}
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 SlipstreamPlugin::~SlipstreamPlugin() = default;
@@ -201,6 +226,10 @@ SlipstreamPlugin::~SlipstreamPlugin() = default;
 //---------------------------------------------------------------------------
 FFResult SlipstreamPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//The host's context is the host's here too: building the quad leaves the
+	//vertex array and array buffer at 0, and the tables leave texture 0 on
+	//the active unit (sliptest --state).
+	ScopedGLState restore;
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer="
 	            + glStringOrUnknown( GL_RENDERER ) + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -350,6 +379,7 @@ void SlipstreamPlugin::UpdateClock()
 			{
 				clockScale  = millisVotes > secondsVotes ? 0.001 : 1.0;
 				settledJump = true;
+				settledStep = wallDelta;
 			}
 		}
 	}
@@ -381,42 +411,76 @@ FFResult SlipstreamPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	glDisable( GL_BLEND );
 
 	//-------------------------------------------------------------------
+	// A repeat: the host drawing the instant it has just drawn. It draws
+	// what that draw drew -- the same journey, camera, flash and clocks, the
+	// same frame's dt -- and advances none of them. Without this every
+	// second draw of an instant had no time in its shutter, and drew the
+	// streaks as points and the smear as nothing (`sliptest --repeat`).
+	// The controls are still read fresh; a Jump pressed between two draws
+	// of one instant waits for the next frame.
+	//-------------------------------------------------------------------
+	bool repeated = false;
+	if( hostTime >= 0.0 && drawnHostTime >= 0.0 )
+	{
+		const double scale = clockScale != 0.0 ? clockScale : 1.0;
+		const double moved = ( hostTime - drawnHostTime ) * scale;
+		if( moved >= 0.0 && moved < kRepeatSeconds && ++repeatRun <= kMaxRepeats )
+			repeated = true;
+		else
+			repeatRun = 0;
+	}
+	else
+		repeatRun = 0;
+
+	//-------------------------------------------------------------------
 	// Time: the host's, as real elapsed seconds, frame to frame, in double.
 	//-------------------------------------------------------------------
-	UpdateClock();
-	if( settledJump )
+	double dt = frameDt;
+	if( !repeated )
 	{
-		lastNow     = -1.0;
-		settledJump = false;
+		drawnHostTime = hostTime;
+		UpdateClock();
+		dt = 0.0;
+		if( settledJump )
+		{
+			//The frame the host's clock takes over from the wall clock: its
+			//step is the wall clock's own, not one across the two clocks
+			//(whose origins differ), and not none (a frame of points).
+			if( lastNow >= 0.0 && settledStep >= 0.0 && settledStep <= kMaxFrameDelta )
+				dt = settledStep;
+			settledJump = false;
+		}
+		else if( lastNow >= 0.0 )
+		{
+			const double stepTime = floatClockForTest
+			                            ? static_cast< double >( static_cast< float >( now ) - static_cast< float >( lastNow ) )
+			                            : now - lastNow;
+			if( stepTime >= 0.0 && stepTime <= kMaxFrameDelta )
+				dt = stepTime;
+		}
+		lastNow = now;
+		frameDt = dt;
 	}
-	double dt = 0.0;
-	if( lastNow >= 0.0 )
-	{
-		const double stepTime = floatClockForTest
-		                            ? static_cast< double >( static_cast< float >( now ) - static_cast< float >( lastNow ) )
-		                            : now - lastNow;
-		if( stepTime >= 0.0 && stepTime <= kMaxFrameDelta )
-			dt = stepTime;
-	}
-	lastNow = now;
-	frameDt = dt;
 
 	//-------------------------------------------------------------------
 	// The journey and the camera.
 	//-------------------------------------------------------------------
 	const Look look = static_cast< Look >( OptionIndex( params[ PT_LOOK ], static_cast< int >( Look::Count ) ) );
-	DriveInputs drive;
-	drive.drive   = static_cast< Drive >( OptionIndex( params[ PT_DRIVE ], static_cast< int >( Drive::Count ) ) );
-	drive.engage  = params[ PT_ENGAGE ] > 0.5f;
-	const bool jumpDown = params[ PT_JUMP ] > 0.5f;
-	drive.jumpPress = jumpDown && !jumpHeld;
-	jumpHeld        = jumpDown;
-	drive.fader     = std::clamp( static_cast< double >( params[ PT_JOURNEY ] ), 0.0, 1.0 );
-	drive.entry     = SecondsFromParam( params[ PT_ENTRY_TIME ] );
-	drive.transit   = SecondsFromParam( params[ PT_TRANSIT_TIME ] );
-	drive.exit      = SecondsFromParam( params[ PT_EXIT_TIME ] );
-	drive.cruise    = SecondsFromParam( params[ PT_CRUISE_TIME ] );
-	journey.Advance( dt, drive );
+	if( !repeated )
+	{
+		DriveInputs drive;
+		drive.drive   = static_cast< Drive >( OptionIndex( params[ PT_DRIVE ], static_cast< int >( Drive::Count ) ) );
+		drive.engage  = params[ PT_ENGAGE ] > 0.5f;
+		const bool jumpDown = params[ PT_JUMP ] > 0.5f;
+		drive.jumpPress = jumpDown && !jumpHeld;
+		jumpHeld        = jumpDown;
+		drive.fader     = std::clamp( static_cast< double >( params[ PT_JOURNEY ] ), 0.0, 1.0 );
+		drive.entry     = SecondsFromParam( params[ PT_ENTRY_TIME ] );
+		drive.transit   = SecondsFromParam( params[ PT_TRANSIT_TIME ] );
+		drive.exit      = SecondsFromParam( params[ PT_EXIT_TIME ] );
+		drive.cruise    = SecondsFromParam( params[ PT_CRUISE_TIME ] );
+		journey.Advance( dt, drive );
+	}
 	const double j0 = journey.Start(), j1 = journey.End();
 
 	const double fov        = FieldOfViewFromParam( params[ PT_FIELD_OF_VIEW ] ) * kPi / 180.0;
@@ -424,13 +488,16 @@ FFResult SlipstreamPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	ScriptSettings settings;
 	settings.stretch  = StretchFromParam( params[ PT_STRETCH ] );
 	settings.holeHold = DistanceForShadow( HoleSizeFromParam( params[ PT_HOLE_SIZE ] ) * 0.5 * fov );
-	if( cameraForTest >= 0.0 )
+	if( !repeated )
 	{
-		camera.SetForTest( cameraForTest );
-		cameraForTest = -1.0;
+		if( cameraForTest >= 0.0 )
+		{
+			camera.SetForTest( cameraForTest );
+			cameraForTest = -1.0;
+		}
+		camera.Advance( look, j0, j1, dt, CruiseFromParam( params[ PT_CRUISE_SPEED ] ), TopFromParam( params[ PT_TOP_SPEED ] ),
+		                settings );
 	}
-	camera.Advance( look, j0, j1, dt, CruiseFromParam( params[ PT_CRUISE_SPEED ] ), TopFromParam( params[ PT_TOP_SPEED ] ),
-	                settings );
 
 	const double shutter = ShutterFromParam( params[ PT_SHUTTER ] );
 	shutterZ             = std::max( 0.0, -camera.OffsetAt( 1.0 - shutter ) );
@@ -472,10 +539,13 @@ FFResult SlipstreamPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 				crossAt    = at;
 			}
 		}
-		flashAge = crossed ? sinceCross : flashAge + dt;
-		if( look != static_cast< Look >( lastLook ) )
-			flashAge = crossed ? flashAge : 1.0e9;
-		lastLook = static_cast< int >( look );
+		if( !repeated )
+		{
+			flashAge = crossed ? sinceCross : flashAge + dt;
+			if( look != static_cast< Look >( lastLook ) )
+				flashAge = crossed ? flashAge : 1.0e9;
+			lastLook = static_cast< int >( look );
+		}
 		const double tau  = FlashDecay( look );
 		const double open = shutter * ( dt > 0.0 ? dt : 1.0 / 60.0 );
 		const double hi   = flashAge, lo = std::max( flashAge - open, 0.0 );
@@ -489,9 +559,12 @@ FFResult SlipstreamPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	//Swirl sets the clouds' spin as well as the whirlpool's turn (the mouth
 	//covers the whirlpool in transit): its default, 3 turns, is the rate as
 	//it was.
-	const double spinRate = ( 0.4 + 1.6 * close.speed ) * close.twist * SwirlTurnsFromParam( params[ PT_SWIRL ] ) / 3.0;
-	spinClock             = std::fmod( spinClock + dt * spinRate, 18.0 * kPi );
-	discClock = std::fmod( discClock + dt * kDiscRate, kDiscPeriod );
+	if( !repeated )
+	{
+		const double spinRate = ( 0.4 + 1.6 * close.speed ) * close.twist * SwirlTurnsFromParam( params[ PT_SWIRL ] ) / 3.0;
+		spinClock             = std::fmod( spinClock + dt * spinRate, 18.0 * kPi );
+		discClock             = std::fmod( discClock + dt * kDiscRate, kDiscPeriod );
+	}
 
 	//-------------------------------------------------------------------
 	// Everything allocated before anything is bound.
@@ -709,6 +782,11 @@ FFResult SlipstreamPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		compositeShader.Set( "ClipIn", 1 );
 		compositeShader.Set( "IsEffect", isEffect ? 1 : 0 );
 		compositeShader.Set( "MixAmount", isEffect ? std::clamp( params[ PT_MIX ], 0.0f, 1.0f ) : 1.0f );
+		//Resolume reads a source's output as straight alpha and an effect's
+		//as premultiplied (the fleet's measurement, Arena 7.29): the source
+		//divides its alpha out, so its faint light is not darkened twice
+		//(sliptest --alpha).
+		compositeShader.Set( "StraightAlpha", isEffect ? 0.0f : 1.0f );
 		//The frame that comes out of the white hole is black for the part of
 		//its open shutter before the crossing and lit after it, not the plain
 		//space of the pose at shutter close: a crossing at the end of a frame

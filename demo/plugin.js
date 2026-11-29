@@ -65,9 +65,12 @@
  * tenth of a second a frame, handed to the port as the host's time already in
  * seconds, so the plugin's seconds-or-milliseconds vote is not ported. The jump
  * rule is the plugin's: a step backwards or over a second is a jump and no time
- * passes across it, so Restart leaves the journey where it was. Paused, no
- * time passes, so nothing moves during the shutter and the streaks are points
- * -- as in the plugin when its host's clock stops. Step is one frame of 1/60 s.
+ * passes across it, so Restart leaves the journey where it was. Paused, the
+ * same instant is drawn again: the first eight draws are repeats and hold the
+ * last frame (the plugin's guard against Resolume drawing an instant for its
+ * preview, output and thumbnails), and the ninth is a stopped clock, a frame
+ * with no time in it, so its streaks are points -- as in the plugin when its
+ * host's clock stops. Step is one frame of 1/60 s.
  *
  * **The harness's test hooks are not ported** (the flux, copy, length,
  * round-trip, bend, capture and spin-sign laws, the test star, the seam, the
@@ -780,6 +783,14 @@ function GeodesicTables() {
 
 /** Host seconds: a bigger forward step, or any backward one, is a jump. */
 const kMaxFrameDelta = 1.0;
+/**
+ * A draw whose host time moved by less than this (and not backwards) is the
+ * host drawing the same instant again, and advances nothing; more than
+ * kMaxRepeats in a row is a stopped clock, and that call counts. The page
+ * draws each instant once, but the cross-check's host stalls.
+ */
+const kRepeatSeconds = 0.0005;
+const kMaxRepeats = 8;
 const kStarGain = 1.0;
 const kSkyDepth2 = 16.0;
 const kTunnelGain = 0.5;
@@ -852,6 +863,8 @@ class SlipstreamFrames {
     this.discClock = 0.0;
     this.lastNow = -1.0;
     this.frameDt = 0.0;
+    this.drawnTime = -1.0;
+    this.repeatRun = 0;
     this.shutterZ = 0.0;
     this.focal = 0.0;
     this.flashLight = 0.0;
@@ -874,31 +887,45 @@ class SlipstreamFrames {
     // Time: the host's, frame to frame, in double. (UpdateClock's unit vote
     // is not here: this host's unit is seconds, as the harness sets it.)
     //-------------------------------------------------------------------
-    let dt = 0.0;
-    if (this.lastNow >= 0.0) {
-      const stepTime = now - this.lastNow;
-      if (stepTime >= 0.0 && stepTime <= kMaxFrameDelta) dt = stepTime;
+    // A repeat (the same instant drawn again) draws what the last draw drew,
+    // with that frame's dt, and advances nothing.
+    let repeated = false;
+    if (now >= 0.0 && this.drawnTime >= 0.0) {
+      const moved = now - this.drawnTime;
+      if (moved >= 0.0 && moved < kRepeatSeconds && (this.repeatRun += 1) <= kMaxRepeats) repeated = true;
+      else this.repeatRun = 0;
+    } else this.repeatRun = 0;
+    let dt = this.frameDt;
+    if (!repeated) {
+      this.drawnTime = now;
+      dt = 0.0;
+      if (this.lastNow >= 0.0) {
+        const stepTime = now - this.lastNow;
+        if (stepTime >= 0.0 && stepTime <= kMaxFrameDelta) dt = stepTime;
+      }
+      this.lastNow = now;
+      this.frameDt = dt;
     }
-    this.lastNow = now;
-    this.frameDt = dt;
 
     //-------------------------------------------------------------------
     // The journey and the camera.
     //-------------------------------------------------------------------
     const look = OptionIndex(params[PT.LOOK], Look.Count);
-    const jumpDown = params[PT.JUMP] > 0.5;
-    const drive = {
-      drive: OptionIndex(params[PT.DRIVE], Drive.Count),
-      engage: params[PT.ENGAGE] > 0.5,
-      jumpPress: jumpDown && !this.jumpHeld,
-      fader: clamp(params[PT.JOURNEY], 0.0, 1.0),
-      entry: SecondsFromParam(params[PT.ENTRY_TIME]),
-      transit: SecondsFromParam(params[PT.TRANSIT_TIME]),
-      exit: SecondsFromParam(params[PT.EXIT_TIME]),
-      cruise: SecondsFromParam(params[PT.CRUISE_TIME]),
-    };
-    this.jumpHeld = jumpDown;
-    this.journey.Advance(dt, drive);
+    if (!repeated) {
+      const jumpDown = params[PT.JUMP] > 0.5;
+      const drive = {
+        drive: OptionIndex(params[PT.DRIVE], Drive.Count),
+        engage: params[PT.ENGAGE] > 0.5,
+        jumpPress: jumpDown && !this.jumpHeld,
+        fader: clamp(params[PT.JOURNEY], 0.0, 1.0),
+        entry: SecondsFromParam(params[PT.ENTRY_TIME]),
+        transit: SecondsFromParam(params[PT.TRANSIT_TIME]),
+        exit: SecondsFromParam(params[PT.EXIT_TIME]),
+        cruise: SecondsFromParam(params[PT.CRUISE_TIME]),
+      };
+      this.jumpHeld = jumpDown;
+      this.journey.Advance(dt, drive);
+    }
     const j0 = this.journey.Start();
     const j1 = this.journey.End();
 
@@ -909,7 +936,9 @@ class SlipstreamFrames {
       stretch: StretchFromParam(params[PT.STRETCH]),
       holeHold: DistanceForShadow(HoleSizeFromParam(params[PT.HOLE_SIZE]) * 0.5 * fov),
     };
-    this.camera.Advance(look, j0, j1, dt, CruiseFromParam(params[PT.CRUISE_SPEED]), TopFromParam(params[PT.TOP_SPEED]), settings);
+    if (!repeated) {
+      this.camera.Advance(look, j0, j1, dt, CruiseFromParam(params[PT.CRUISE_SPEED]), TopFromParam(params[PT.TOP_SPEED]), settings);
+    }
 
     const shutter = ShutterFromParam(params[PT.SHUTTER]);
     const shutterZ = max2(0.0, -this.camera.OffsetAt(1.0 - shutter));
@@ -944,9 +973,11 @@ class SlipstreamFrames {
           crossAt = at;
         }
       }
-      this.flashAge = crossed ? sinceCross : this.flashAge + dt;
-      if (look !== this.lastLook) this.flashAge = crossed ? this.flashAge : 1.0e9;
-      this.lastLook = look;
+      if (!repeated) {
+        this.flashAge = crossed ? sinceCross : this.flashAge + dt;
+        if (look !== this.lastLook) this.flashAge = crossed ? this.flashAge : 1.0e9;
+        this.lastLook = look;
+      }
       const tau = FlashDecay(look);
       const openTime = shutter * (dt > 0.0 ? dt : 1.0 / 60.0);
       const hi = this.flashAge;
@@ -961,9 +992,11 @@ class SlipstreamFrames {
     // The whirlpool's spin and the disc's clock: phases kept small in double.
     // Swirl sets the clouds' spin as well as the whirlpool's turn; its
     // default, 3 turns, is the rate as it was.
-    const spinRate = (0.4 + 1.6 * close.speed) * close.twist * SwirlTurnsFromParam(params[PT.SWIRL]) / 3.0;
-    this.spinClock = (this.spinClock + dt * spinRate) % (18.0 * kPi);
-    this.discClock = (this.discClock + dt * kDiscRate) % kDiscPeriod;
+    if (!repeated) {
+      const spinRate = (0.4 + 1.6 * close.speed) * close.twist * SwirlTurnsFromParam(params[PT.SWIRL]) / 3.0;
+      this.spinClock = (this.spinClock + dt * spinRate) % (18.0 * kPi);
+      this.discClock = (this.discClock + dt * kDiscRate) % kDiscPeriod;
+    }
 
     const exposure = ExposureFromParam(params[PT.EXPOSURE]);
     const vanish = [f32(0.5 * width * (1.0 + HeadingFromParam(params[PT.HEADING_X]))),
@@ -1114,6 +1147,10 @@ class SlipstreamFrames {
       ui('SceneE', 0), ui('ClipIn', 1),
       ui('IsEffect', isEffect ? 1 : 0),
       uf('MixAmount', isEffect ? clampF(PT.MIX) : 1.0),
+      // Resolume reads a source as straight alpha: the plugin's source divides
+      // its alpha out. (The page's canvas is premultiplied, so the GL half
+      // below draws with StraightAlpha 0; this is what the plugin sends.)
+      uf('StraightAlpha', isEffect ? 0.0 : 1.0),
       // The frame that comes out of the white hole is black for the part of
       // its open shutter before the crossing, not the plain space of the pose
       // at shutter close.
@@ -1286,6 +1323,11 @@ function createRenderer(gl, quad) {
       bindTexture(gl, 0, sceneBuffer.texture);
       bindTexture(gl, 1, isEffect ? input.texture : blankClip);
       apply(p, passes.composite);
+      // The canvas is premultiplied (the kit's context), and the picture is
+      // worked out premultiplied: the plugin's source divides its alpha out
+      // for Resolume, which reads a source as straight; the page must not.
+      const straight = p.location('StraightAlpha');
+      if (straight !== null) gl.uniform1f(straight, 0.0);
       quad.draw();
       unbind(2);
     }
@@ -1459,7 +1501,7 @@ const mounted = mountDemo({
     'Nothing audio: the plugin has no audio input and no beat sync, so nothing is missing. (In Resolume a jump on the beat is Jump mapped to a beat.)',
     'Jump is FF_TYPE_EVENT in the plugin: here it is a toggle the page releases after one frame, one rising edge, which is what the plugin counts. Stars is FF_TYPE_INTEGER, 0 to 20,000: here a dropdown of fifteen of its values, the default 4,000 among them. The About block is not on the panel.',
     'Switching the Plugin dropdown is a new instance, as it would be in Resolume: the journey starts again from normal space and every control goes back to its default. SW Slip Over declares three more controls (Clip Depth, Clip Through, Mix), shown only when it is chosen.',
-    'The clock is the page’s: seconds from frame deltas, capped at a tenth of a second a frame. The plugin’s vote on whether the host sends seconds or milliseconds is not ported, because this host’s unit is known. Restart is a clock jump, which the plugin takes as no time passing, so the journey carries on. Paused, no time passes, so nothing moves during the shutter and the streaks shrink to points, as the plugin draws a frame with no time in it; Step is one frame of a sixtieth of a second. A streak’s length is the distance flown while the shutter is open, so it depends on the frame rate here as in Resolume.',
+    'The clock is the page’s: seconds from frame deltas, capped at a tenth of a second a frame. The plugin’s vote on whether the host sends seconds or milliseconds is not ported, because this host’s unit is known. Restart is a clock jump, which the plugin takes as no time passing, so the journey carries on. Paused, no time passes: a few draws hold the last frame, as the plugin holds an instant Resolume draws again, then the streaks shrink to points, as the plugin draws a frame with no time in it; Step is one frame of a sixtieth of a second. A streak’s length is the distance flown while the shutter is open, so it depends on the frame rate here as in Resolume.',
     'The Wormhole is the expensive look (three layers of domain-warped noise a pixel): where a browser draws fewer frames a second than Resolume would, the kit’s tenth-of-a-second cap means the journey runs slower than its timings rather than jumping.',
     'Over: the clip is the kit’s generated one (or your own file), premultiplied and 8-bit as Resolume hands an effect its input. The harness’s night-city card is not here.',
     'The black hole’s orbit tables are built in this page at load, in double, as the plugin builds them on first use; the line under the picture says how long that took.',

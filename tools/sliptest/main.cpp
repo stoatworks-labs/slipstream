@@ -17,6 +17,8 @@
         sliptest --pipe [--frames N]      the source's frames, raw RGBA on stdout
         sliptest --over --pipe            raw frames in, raw frames out
         sliptest --film N                 N frames, raw RGBA on stdout
+        sliptest --repeat 3 ...           every frame drawn 3 times at one SetTime,
+                                          as Resolume draws an instant (any mode)
         sliptest --offline                the checks that need no GL context (CI)
 
     `--script` is the fleet's cue format: `frame  Parameter Name  value` lines,
@@ -30,6 +32,7 @@
 
 #include "Blackbody.h"
 #include "Controls.h"
+#include "Diag.h"
 #include "Flight.h"
 #include "Geodesic.h"
 #include "Hash.h"
@@ -54,6 +57,8 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -119,7 +124,8 @@ void putChunk( Bytes& out, const char* type, const Bytes& data )
 }
 
 /// `rgba` is floats, row 0 at the BOTTOM (GL's order); the file is written top
-/// row first. The source is premultiplied: written over black, alpha opaque.
+/// row first. The picture premultiplied, as Rig::Output gives it: written over
+/// black, alpha opaque.
 bool writePng( const std::string& path, int width, int height, const Floats& rgba )
 {
 	Bytes raw;
@@ -307,6 +313,10 @@ GLuint makeTexture( int width, int height, const float* pixels, GLint format = G
 	return texture;
 }
 
+/// `--repeat N`: every frame drawn N times at the same SetTime, as Resolume
+/// draws an instant for its preview, its output and its thumbnails.
+int g_repeat = 1;
+
 //---------------------------------------------------------------------------
 // A rig: the real plugin, a float output framebuffer, a synthetic clock.
 //---------------------------------------------------------------------------
@@ -374,7 +384,10 @@ struct Rig
 		return true;
 	}
 
-	bool Init( int w, int h, const Floats* picture = nullptr )
+	/// `voteOnUnit`: leave the plugin to decide the clock's unit against the
+	/// wall clock, as in a host (the harness's clock runs far faster than the
+	/// wall, so only a check that paces its frames in real time can).
+	bool Init( int w, int h, const Floats* picture = nullptr, bool voteOnUnit = false )
 	{
 		FFGLViewportStruct viewport = {};
 		viewport.width              = static_cast< FFUInt32 >( w );
@@ -384,7 +397,8 @@ struct Rig
 			std::fprintf( stderr, "InitGL failed -- see ~/Library/Logs/slipstream for which shader\n" );
 			return false;
 		}
-		plugin.SetClockScaleForTest( 1.0 );
+		if( !voteOnUnit )
+			plugin.SetClockScaleForTest( 1.0 );
 		return attach( w, h, picture );
 	}
 
@@ -412,31 +426,52 @@ struct Rig
 		return clockOffset + static_cast< double >( f ) / fps;
 	}
 
-	bool Render( int frames = 1 )
+	/// `repeat` draws of each frame at the same SetTime (0: --repeat's).
+	bool Render( int frames = 1, int repeat = 0 )
 	{
+		const int draws = repeat > 0 ? repeat : g_repeat;
 		for( int i = 0; i < frames; ++i )
 		{
-			plugin.SetTime( TimeOf( frame ) * hostUnit );
+			const double time = TimeOf( frame ) * hostUnit;
 			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int d = 0; d < draws; ++d )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				plugin.SetTime( time );
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
 			}
 		}
 		return true;
 	}
 
-	Floats Output() const
+	/// What the plugin wrote: the source's straight alpha, the Over's
+	/// premultiplied. Row 0 at the bottom.
+	Floats RawOutput() const
 	{
 		Floats pixels( static_cast< size_t >( width ) * height * 4 );
 		glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
 		glPixelStorei( GL_PACK_ALIGNMENT, 1 );
 		glReadPixels( 0, 0, width, height, GL_RGBA, GL_FLOAT, pixels.data() );
+		return pixels;
+	}
+
+	/// The picture as Resolume composites it, premultiplied: what it shows
+	/// over black in .rgb. Resolume reads a source as straight alpha, so the
+	/// source's colour is multiplied by its alpha; the Over's is already.
+	Floats Output() const
+	{
+		Floats pixels = RawOutput();
+		if( !plugin.IsEffect() )
+			for( size_t i = 0; i < pixels.size(); i += 4 )
+				for( int c = 0; c < 3; ++c )
+					pixels[ i + c ] *= pixels[ i + 3 ];
 		return pixels;
 	}
 
@@ -772,6 +807,8 @@ int main( int argc, char** argv )
 			             "  --size WxH        render size (default 1280x720)\n"
 			             "  --frames N        frames before reading back (default 180: 3 s)\n"
 			             "  --fps N           the synthetic clock's rate (default 60)\n"
+			             "  --repeat N        draw every frame N times at the same SetTime, as Resolume draws\n"
+			             "                    an instant for its preview, output and thumbnails (any mode)\n"
 			             "  --set \"Name=V\"    set a parameter by its display name (an option by its element's\n"
 			             "                    name). Repeatable.\n"
 			             "  --at N \"Name=V\"   the same, from frame N on. Repeatable.\n"
@@ -806,6 +843,15 @@ int main( int argc, char** argv )
 		}
 		else if( argument == "--fps" && hasNext )
 			fps = std::strtod( argv[ ++i ], nullptr );
+		else if( argument == "--repeat" && hasNext )
+		{
+			g_repeat = std::atoi( argv[ ++i ] );
+			if( g_repeat < 1 )
+			{
+				std::fprintf( stderr, "--repeat must be 1 or more\n" );
+				return 2;
+			}
+		}
 		else if( argument == "--over" )
 			effect = true;
 		else if( argument == "--clip" && hasNext )

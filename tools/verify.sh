@@ -203,7 +203,7 @@ check_bundle "$BUILD/Slipstream Over.bundle" "Slipstream Over" "com.stoatworks.f
 step "Checks (this Mac's GPU, 1280x720 and 320x180)"
 #---------------------------------------------------------------------------
 # Every claim the README makes, in the order the README makes them.
-CHECKS="streak energy copies identity smear clock shadow einstein disc ring approach chord plunge seam resize state"
+CHECKS="streak energy copies identity smear clock settle shadow einstein disc ring approach chord plunge seam resize state diag alpha"
 for check in journey geodesic planck names cues $CHECKS; do
 	if out=$( "$SLIPTEST" --$check 2>&1 ); then
 		printf '   ok   sliptest --%s: %s\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' ) checks"
@@ -222,6 +222,8 @@ step "Software renderer (CI's, at 320x180)"
 # render a hundred thousand fragments a star or a ray a pixel, and chord fifty
 # frames at 1280x720; they run on the GPU above) and approach, which asks for
 # a hundredth of a pixel and Apple's software sin and cos do not give it.
+# Nor settle (it paces its frames by the wall clock), diag (no picture) or
+# alpha (some forty renders: six minutes here).
 SOFTWARE="streak energy identity smear clock shadow einstein ring plunge seam resize state"
 for check in $SOFTWARE; do
 	if out=$( SLIPTEST_RENDERER=software "$SLIPTEST" --$check --size 320x180 2>&1 ); then
@@ -283,6 +285,40 @@ echo "ok   | head -c 1: exit 1 from the source's --pipe, the Over's --pipe and -
 rm -f "$raw" "$cues" "$out"
 
 #---------------------------------------------------------------------------
+step "Repeats (Resolume draws each instant more than once)"
+#---------------------------------------------------------------------------
+# Resolume draws one instant for its preview, its output and its thumbnails,
+# with the same SetTime. A draw that integrated the flight per CALL would run
+# fast; this plugin integrates per second, so each repeat had no time in its
+# shutter and drew the streaks as points and the clip's smear as nothing --
+# the output (the second draw) unlike the preview. `--repeat 3` draws every
+# frame three times; the picture must be the same bytes as drawing it once.
+rep1=$( mktemp ); rep3=$( mktemp ); same=0; cases=0
+while IFS= read -r case; do
+	[[ -n "$case" ]] || continue
+	cases=$(( cases + 1 ))
+	eval "\"\$SLIPTEST\" $case --size 320x180 --out \"\$rep1\"" >/dev/null 2>&1 || fail "sliptest $case"
+	eval "\"\$SLIPTEST\" $case --size 320x180 --repeat 3 --out \"\$rep3\"" >/dev/null 2>&1 || fail "sliptest $case --repeat 3"
+	if cmp -s "$rep1" "$rep3"; then
+		same=$(( same + 1 ))
+	else
+		printf '   differs drawn three times: sliptest %s --size 320x180\n' "$case"
+	fi
+done <<'CASES'
+--set Drive=Fader --set Journey=0.45
+--frames 420
+--set Look=Warp --frames 300
+--set Look=Wormhole --phase 0.4 --frames 60
+--set "Look=Black Hole" --frames 500
+--over --set Drive=Fader --set Journey=0.38
+--over --set Look=Warp --frames 300
+--over --set Look=Wormhole --phase 0.4 --frames 60
+CASES
+rm -f "$rep1" "$rep3"
+[[ "$same" -eq "$cases" ]] || fail "$(( cases - same )) of $cases renders differ when every frame is drawn three times"
+echo "ok   $cases renders, both plugins: every frame drawn three times at the same SetTime gives the same bytes as once"
+
+#---------------------------------------------------------------------------
 step "Negative controls"
 #---------------------------------------------------------------------------
 # Every check above, against a model that is deliberately wrong, required to
@@ -304,6 +340,23 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$BUILD" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+step "Arena presets"
+#---------------------------------------------------------------------------
+# The XML compiled into both plugins (presets/arena/**.xml) must be what
+# presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
+
 
 #---------------------------------------------------------------------------
 step "Cost"

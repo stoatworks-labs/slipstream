@@ -1,0 +1,440 @@
+{
+  "SW Slipstream": {
+    "uid": "SR01",
+    "kind": "source",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Look",
+        "type": "choice",
+        "options": [
+          "Hyperspace",
+          "Warp",
+          "Wormhole",
+          "Black Hole"
+        ],
+        "default": "Hyperspace",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Drive",
+        "type": "kept"
+      },
+      {
+        "name": "Engage",
+        "type": "kept"
+      },
+      {
+        "name": "Journey",
+        "type": "kept"
+      },
+      {
+        "name": "Entry Time",
+        "type": "kept"
+      },
+      {
+        "name": "Transit Time",
+        "type": "kept"
+      },
+      {
+        "name": "Exit Time",
+        "type": "kept"
+      },
+      {
+        "name": "Cruise Time",
+        "type": "kept"
+      },
+      {
+        "name": "Cruise Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4627564251422882
+      },
+      {
+        "name": "Top Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Heading X",
+        "type": "kept"
+      },
+      {
+        "name": "Heading Y",
+        "type": "kept"
+      },
+      {
+        "name": "Field of View",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Shutter",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Stars",
+        "type": "range",
+        "min": 0.0,
+        "max": 20000.0,
+        "default": 4000.0
+      },
+      {
+        "name": "Star Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Exposure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Flash",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.699999988079071
+      },
+      {
+        "name": "Tint",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Tunnel",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Stretch",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Dispersion",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Swirl",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Clouds",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Hole Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Disc",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.800000011920929
+      },
+      {
+        "name": "Disc Tilt",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.9300000071525574
+      },
+      {
+        "name": "Disc Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Disc Heat",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.27069514989852905
+      },
+      {
+        "name": "Doppler",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Corona",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3499999940395355
+      }
+    ]
+  },
+  "SW Slip Over": {
+    "uid": "SR02",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Look",
+        "type": "choice",
+        "options": [
+          "Hyperspace",
+          "Warp",
+          "Wormhole",
+          "Black Hole"
+        ],
+        "default": "Hyperspace",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Drive",
+        "type": "kept"
+      },
+      {
+        "name": "Engage",
+        "type": "kept"
+      },
+      {
+        "name": "Journey",
+        "type": "kept"
+      },
+      {
+        "name": "Entry Time",
+        "type": "kept"
+      },
+      {
+        "name": "Transit Time",
+        "type": "kept"
+      },
+      {
+        "name": "Exit Time",
+        "type": "kept"
+      },
+      {
+        "name": "Cruise Time",
+        "type": "kept"
+      },
+      {
+        "name": "Cruise Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4627564251422882
+      },
+      {
+        "name": "Top Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Heading X",
+        "type": "kept"
+      },
+      {
+        "name": "Heading Y",
+        "type": "kept"
+      },
+      {
+        "name": "Field of View",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Shutter",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Stars",
+        "type": "range",
+        "min": 0.0,
+        "max": 20000.0,
+        "default": 4000.0
+      },
+      {
+        "name": "Star Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Exposure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Flash",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.699999988079071
+      },
+      {
+        "name": "Tint",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Tunnel",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Stretch",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Dispersion",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Swirl",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Clouds",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.75
+      },
+      {
+        "name": "Hole Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Disc",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.800000011920929
+      },
+      {
+        "name": "Disc Tilt",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.9300000071525574
+      },
+      {
+        "name": "Disc Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Disc Heat",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.27069514989852905
+      },
+      {
+        "name": "Doppler",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Corona",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3499999940395355
+      },
+      {
+        "name": "Clip Depth",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5880456566810608
+      },
+      {
+        "name": "Clip Through",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}

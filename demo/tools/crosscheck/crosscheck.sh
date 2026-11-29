@@ -58,7 +58,7 @@ trap 'rm -rf "$tmp"' EXIT
 version="$( sed -n 's/^[[:space:]]*VERSION \([0-9.]*\)$/\1/p' "$REPO/CMakeLists.txt" | head -1 )"
 port_sources=( "$REPO/source/Controls.cpp" "$REPO/source/Flight.cpp" "$REPO/source/Blackbody.cpp" "$REPO/source/Geodesic.cpp" )
 plugin_sources=( "$REPO/source/Diag.cpp" "${port_sources[@]}" "$REPO/source/PassBuffer.cpp" "$REPO/source/Shaders.cpp"
-                 "$REPO/source/Slipstream.cpp" "$REPO/external/ffgl/source/lib/FFGLSDK.cpp" )
+                 "$REPO/source/Slipstream.cpp" "$REPO/external/ffgl/source/lib/FFGLSDK.cpp" "$HERE/arena_presets_stub.cpp" )
 plugin_flags=( -std=c++17 -O3 -DGL_SILENCE_DEPRECATION -DSLIPSTREAM_VERSION="\"$version\"" -I "$REPO/source"
                -I "$REPO/external/ffgl/source/lib" -framework OpenGL -framework AppKit -w )
 

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Slipstream
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -76,12 +76,21 @@ add_library(slipstream_core OBJECT
     source/Shaders.cpp
     source/Slipstream.h
     source/Slipstream.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(slipstream_core PUBLIC source)
 target_link_libraries(slipstream_core PUBLIC ffgl::sdk)
 target_compile_definitions(slipstream_core PUBLIC SLIPSTREAM_VERSION="${PROJECT_VERSION}")
 set_target_properties(slipstream_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# SR01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(slipstream_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" SR01)
 
 # On Windows/Linux the SDK headers we include pull in <GL/glew.h>. The SDK links
 # GLEW privately, so consumers need it too for the include path (and for the

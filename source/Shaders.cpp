@@ -185,6 +185,11 @@ void main()
 // inverse of the composite's film curve, E = -ln( 1 - L ), clamped where
 // L reaches 1 - 1/4096 (pure white would be infinite exposure). The
 // composite's 1 - exp( -E ) undoes it exactly.
+//
+// The clip comes in premultiplied, and its alpha goes along as its
+// TRANSPARENCY, 1 - a: the lens moves it with the picture, and an opaque
+// clip's is exactly 0 however it is filtered, mipmapped or averaged, so an
+// opaque clip comes out exactly as opaque as it always has.
 //===========================================================================
 const char* const kIntakeFragment = R"(
 uniform sampler2D ClipIn;
@@ -198,7 +203,7 @@ void main()
 	//--identity's negative control: the round trip's inverse skipped.
 	if( RoundTripForTest < 0.5 )
 		e = lin;
-	Exposure = vec4( e, c.a );
+	Exposure = vec4( e, 1.0 - c.a );
 }
 )";
 
@@ -452,23 +457,26 @@ const int TABLE_B    = 512;
 const int TABLE_T    = 512;
 
 //---------------------------------------------------------------------------
-vec3 clipAt( vec2 px, float lod )
+/// The clip's exposure, and in .a its transparency (see the intake). Beyond
+/// the frame is space: black, and opaque, as the Over's space has always
+/// been; only the clip's own clear pixels are clear.
+vec4 clipAt( vec2 px, float lod )
 {
 	if( IsEffect == 0 || px.x < 0.0 || px.y < 0.0 || px.x >= Raster.x || px.y >= Raster.y )
-		return vec3( 0.0 );
-	return textureLod( ClipE, px / Raster, lod ).rgb;
+		return vec4( 0.0 );
+	return textureLod( ClipE, px / Raster, lod );
 }
 /// The same, with the picture carried on beyond the frame in mirror image:
 /// what the smear and the rubber band read, so the frame's own border is
 /// never drawn into the streaks (as a nest of rectangles, one per tap) or
 /// uncovered as black.
-vec3 clipMirrored( vec2 px, float lod )
+vec4 clipMirrored( vec2 px, float lod )
 {
 	if( IsEffect == 0 )
-		return vec3( 0.0 );
+		return vec4( 0.0 );
 	vec2 q = px / Raster;
 	q      = vec2( 1.0 ) - abs( mod( q, 2.0 ) - vec2( 1.0 ) );
-	return textureLod( ClipE, q, lod ).rgb;
+	return textureLod( ClipE, q, lod );
 }
 
 //---------------------------------------------------------------------------
@@ -480,7 +488,7 @@ vec3 clipMirrored( vec2 px, float lod )
 // evenly lit line from p0 / k to p0. Beyond the frame the picture carries on
 // in mirror image.
 //---------------------------------------------------------------------------
-vec3 clipSmear( vec2 rel )
+vec4 clipSmear( vec2 rel )
 {
 	if( SmearK <= 1.0 + 1.0e-6 )
 		return clipAt( Vanish + rel, 0.0 );
@@ -491,7 +499,7 @@ vec3 clipSmear( vec2 rel )
 	const int N = 32;
 	float du  = ( SmearK - 1.0 ) / float( N );
 	float lod = clamp( log2( max( du * length( rel ), 1.0e-6 ) ) + 0.5, 0.0, ClipLevels );
-	vec3 sum  = vec3( 0.0 );
+	vec4 sum  = vec4( 0.0 );
 	for( int i = 0; i < N; ++i )
 		sum += clipMirrored( Vanish + rel * ( 1.0 + du * ( float( i ) + 0.5 ) ), lod );
 	return sum / float( N );
@@ -536,7 +544,7 @@ float unpinch( float r, float pull, float scale )
 	}
 	return 0.5 * ( lo + hi );
 }
-vec3 clipWarp( vec2 rel )
+vec4 clipWarp( vec2 rel )
 {
 	if( Pull0 == 0.0 && Pull1 == 0.0 && Scale0 == 1.0 && Scale1 == 1.0 )
 		return clipAt( Vanish + rel, 0.0 );
@@ -545,7 +553,8 @@ vec3 clipWarp( vec2 rel )
 	//Enough instants that the snap (the scale falling from 1 to 0 in a
 	//couple of frames) smears rather than leaving copies of itself.
 	int N = clamp( int( ceil( 48.0 * abs( Scale1 - Scale0 ) + 24.0 * abs( Pull1 - Pull0 ) ) ), 8, 48 );
-	vec3 sum = vec3( 0.0 );
+	//An instant with the clip gone to a point adds nothing: black, opaque.
+	vec4 sum = vec4( 0.0 );
 	for( int i = 0; i < N; ++i )
 	{
 		float ts    = ( float( i ) + 0.5 ) / float( N );
@@ -570,11 +579,11 @@ vec3 clipWarp( vec2 rel )
 // edge is a threshold on the noise, so the gaps between them show the
 // layer behind, and behind the last, the dark.
 //---------------------------------------------------------------------------
-vec3 clipSwirl( vec2 rel )
+vec4 clipSwirl( vec2 rel )
 {
 	if( Twist0 == 0.0 && Twist1 == 0.0 )
 		return clipAt( Vanish + rel, 0.0 );
-	vec3 sum = vec3( 0.0 );
+	vec4 sum = vec4( 0.0 );
 	for( int i = 0; i < 4; ++i )
 	{
 		float twist = mix( Twist0, Twist1, ( float( i ) + 0.5 ) / 4.0 );
@@ -631,10 +640,13 @@ vec3 cloudTunnel( vec2 rel, vec3 clipTint, float clipWeight )
 	vec3 glow = vec3( 1.0, 0.96, 0.88 ) * 5.0 * exp( -r / ( 0.05 * Raster.y ) );
 	return CloudLight * ( acc + ( 1.0 - cover ) * glow );
 }
-vec3 wormhole( vec2 rel, vec3 starLight )
+/// `transparency`: the clip's, carried; the mouth is opaque.
+vec3 wormhole( vec2 rel, vec3 starLight, out float transparency )
 {
-	vec3 clip  = clipSwirl( rel );
-	vec3 scene = starLight + clip;
+	vec4 swirled = clipSwirl( rel );
+	vec3 clip    = swirled.rgb;
+	vec3 scene   = starLight + clip;
+	transparency = swirled.a;
 	float r    = length( rel );
 	vec3 e     = scene;
 	if( MouthRadius > 0.0 )
@@ -646,6 +658,7 @@ vec3 wormhole( vec2 rel, vec3 starLight )
 		vec3 tint    = lum > 1.0e-5 ? clip / lum : TintColour;
 		vec3 clouds  = cloudTunnel( rel, tint, IsEffect == 1 ? ClipThrough : 0.0 );
 		e            = mix( scene, clouds, inside );
+		transparency *= 1.0 - inside;
 	}
 	if( EndLight > 0.0 )
 		e += vec3( EndGlow ) * ( 1.0 - smoothstep( 0.75 * EndLight, EndLight, r ) );
@@ -793,15 +806,18 @@ vec3 skyStars( vec3 n, float extra )
 /// The sky along an escaping direction: the clip where the camera's own
 /// frustum would have seen it (Over), the starfield everywhere else.
 /// clipScale is the pixel's footprint on the clip, in the clip's pixels.
-vec3 skyAlong( vec3 n, float footprint, float plain, float clipScale )
+vec3 skyAlong( vec3 n, float footprint, float plain, float clipScale, out float transparency )
 {
+	transparency = 0.0;
 	if( IsEffect == 1 && n.z > 1.0e-4 )
 	{
 		vec2 px = Vanish + Focal * n.xy / n.z;
 		if( px.x >= 0.0 && px.y >= 0.0 && px.x < Raster.x && px.y < Raster.y )
 		{
-			float lod = clamp( log2( max( clipScale, 1.0e-6 ) ), 0.0, ClipLevels );
-			return textureLod( ClipE, px / Raster, lod ).rgb;
+			float lod    = clamp( log2( max( clipScale, 1.0e-6 ) ), 0.0, ClipLevels );
+			vec4 clip    = textureLod( ClipE, px / Raster, lod );
+			transparency = clip.a;
+			return clip.rgb;
 		}
 	}
 	return skyStars( n, sqrt( max( footprint * footprint - plain * plain, 0.0 ) ) );
@@ -817,14 +833,22 @@ float discProfile( float r )
 	return pow( max( f / fMax, 0.0 ), 0.25 );
 }
 
-vec3 blackHole( vec2 rel, out float opaque )
+/// `opaque`: the shadow and the disc; `transparency`: the lensed clip's.
+vec3 blackHole( vec2 rel, out float opaque, out float transparency )
 {
-	opaque = 0.0;
+	opaque       = 0.0;
+	transparency = 0.0;
 	vec3 k = normalize( vec3( rel, Focal ) );
 	//The pixel's footprint before the hole, for the sky's blur.
 	float plain = length( dFdx( k ) ) + length( dFdy( k ) );
 	if( HoleD <= 0.0 )
-		return IsEffect == 1 ? clipAt( Vanish + rel, 0.0 ) : skyStars( k, 0.0 );
+	{
+		if( IsEffect == 0 )
+			return skyStars( k, 0.0 );
+		vec4 clip    = clipAt( Vanish + rel, 0.0 );
+		transparency = clip.a;
+		return clip.rgb;
+	}
 
 	float d     = HoleD;
 	vec3 er     = vec3( 0.0, 0.0, -1.0 );
@@ -980,10 +1004,14 @@ vec3 blackHole( vec2 rel, out float opaque )
 		return light;
 	}
 	if( !hit )
-		light += skyAlong( n, 0.5 * footprint, 0.5 * plain, clipScale );
+		light += skyAlong( n, 0.5 * footprint, 0.5 * plain, clipScale, transparency );
 	return light;
 }
 
+//---------------------------------------------------------------------------
+// The scene's alpha: the source's is what is opaque (the shadow, the disc);
+// the Over's is that or the clip's own coverage, carried through the lens,
+// so a keyed clip's clear pixels stay clear wherever the lens puts them.
 //---------------------------------------------------------------------------
 void main()
 {
@@ -991,30 +1019,43 @@ void main()
 	vec2 rel    = p - Vanish;
 	vec3 stars  = texelFetch( Stars, ivec2( p ), 0 ).rgb;
 	vec3 e      = vec3( 0.0 );
-	float opaque = 0.0;
+	float opaque = 0.0, transparency = 0.0;
 	if( LookId == 0 )
-		e = fadeLight( clipSmear( rel ), ClipShare ) + stars + tunnel( rel );
+	{
+		vec4 smeared = clipSmear( rel );
+		e            = fadeLight( smeared.rgb, ClipShare ) + stars + tunnel( rel );
+		transparency = smeared.a;
+	}
 	else if( LookId == 1 )
-		e = clipWarp( rel ) + fadeLight( clipAt( p, 0.0 ), ClipShare ) + stars;
+	{
+		vec4 warped  = clipWarp( rel );
+		e            = warped.rgb + fadeLight( clipAt( p, 0.0 ).rgb, ClipShare ) + stars;
+		transparency = warped.a;
+	}
 	else if( LookId == 2 )
-		e = wormhole( rel, stars );
+		e = wormhole( rel, stars, transparency );
 	else
-		e = blackHole( rel, opaque );
-	Scene = vec4( e, opaque );
+		e = blackHole( rel, opaque, transparency );
+	Scene = vec4( e, IsEffect == 1 ? max( 1.0 - transparency, opaque ) : opaque );
 }
 )";
 
 //===========================================================================
 // Composite: the flash, the plunge's blackout, then development (film:
 // 1 - exp( -E ) per channel), sRGB, and Mix against the clip (Over). The
-// source is premultiplied, over black, its alpha the brightest channel (the
-// black hole's shadow and disc opaque).
+// picture is worked out premultiplied, over black, its alpha the brightest
+// channel or what is opaque (the black hole's shadow and disc; the Over's
+// clip, where it covers). The Over hands it back premultiplied, as Resolume
+// hands an effect its clip; Resolume reads a SOURCE as straight alpha, so the
+// source divides its alpha out last (StraightAlpha): an opaque pixel exactly
+// as it was, and a faint one no longer darkened a second time.
 //===========================================================================
 const char* const kCompositeFragment = R"(
 uniform sampler2D SceneE;
 uniform sampler2D ClipIn;
 uniform int IsEffect;
 uniform float MixAmount;
+uniform float StraightAlpha;
 uniform float Blackout;
 uniform float FlashLight;
 uniform int FlashKind;
@@ -1057,17 +1098,17 @@ void main()
 	vec4 s   = texelFetch( SceneE, ivec2( p ), 0 );
 	vec3 e   = s.rgb * ( 1.0 - Blackout ) + flash( p );
 	vec3 lin = vec3( 1.0 ) - exp( -max( e, vec3( 0.0 ) ) );
-	vec3 col = vec3( srgbFromLinear( lin.r ), srgbFromLinear( lin.g ), srgbFromLinear( lin.b ) );
+	vec3 col    = vec3( srgbFromLinear( lin.r ), srgbFromLinear( lin.g ), srgbFromLinear( lin.b ) );
+	float alpha = max( max( col.r, col.g ), max( col.b, s.a * ( 1.0 - Blackout ) + Blackout ) );
 	if( IsEffect == 1 )
 	{
 		vec4 clip  = texelFetch( ClipIn, ivec2( p ), 0 );
-		fragColour = vec4( mix( clip.rgb, col, MixAmount ), mix( clip.a, 1.0, MixAmount ) );
+		fragColour = vec4( mix( clip.rgb, col, MixAmount ), mix( clip.a, alpha, MixAmount ) );
 	}
+	else if( StraightAlpha > 0.5 && alpha > 0.0 )
+		fragColour = vec4( col / alpha, alpha );
 	else
-	{
-		float alpha = max( max( col.r, col.g ), max( col.b, s.a * ( 1.0 - Blackout ) + Blackout ) );
-		fragColour  = vec4( col, alpha );
-	}
+		fragColour = vec4( col, alpha );
 }
 )";
 

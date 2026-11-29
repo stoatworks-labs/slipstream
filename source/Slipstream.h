@@ -238,7 +238,16 @@ private:
 	int secondsVotes = 0, millisVotes = 0;
 	double now = 0.0, lastNow = -1.0;
 	bool settledJump = false;
-	double frameDt   = 0.0;
+	/// The wall clock's step on the frame the unit was settled: that frame's
+	/// own step, since a step from the wall clock's reading to the host's is
+	/// across two clocks with different origins.
+	double settledStep = -1.0;
+	double frameDt     = 0.0;
+	/// Resolume draws each instant more than once (preview, output,
+	/// thumbnails) at the same SetTime: the host time of the last draw that
+	/// counted, and how many repeats of it in a row.
+	double drawnHostTime = -1.0;
+	int repeatRun        = 0;
 
 	//What the last frame used, for the harness.
 	double shutterZ = 0.0, focal = 0.0, flashLight = 0.0, holeD = 0.0, discLight = 0.0, coronaLight = 0.0;
