@@ -10,6 +10,11 @@ star wars style 'stretching stars', a star trek style warp jump, and a red dwarf
 wormhole", and mid-build, "it would be cool to include 'black hole' style effects too,
 maybe with a corona effect and an event horizon".
 
+Public at github.com/stoatworks-labs/slipstream, released at **v0.1.0** on 2026-10-25.
+**v0.1.1** adds Arena-native presets (twelve, six a plugin, below) and the fixes under
+"Resolume's habits, found for v0.1.1" in the traps. On macOS Resolume has only driven it
+through its REST API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+
 ## The one idea
 
 A camera flying through space with its shutter open. A star at depth z and distance ρ
@@ -217,10 +222,104 @@ spaces; "Source on GitHub" is sixteen.
 the disc looked the brighter, and the geometry said the right approaches. `--disc` reads
 the halves and the velocity: the right is 18 times the brighter. Trust the check.
 
+### Resolume's habits, found for v0.1.1
+
+The first six were real defects, and each has a check that fails on v0.1.0's code. The last
+is what the harness learnt about itself on the way.
+
+**A repeat draw had no time in its shutter.** Resolume draws one instant several times at
+one SetTime, for its preview, its output and its thumbnails. The flight is integrated per
+second, not per call, so a repeat did not run the flight fast: it flew 0 s, and with no
+distance flown in its shutter it drew the streaks as points and the Over's smear as
+nothing. The output (a second draw) disagreed with the preview. **The fleet's repeat guard
+is in `ProcessOpenGL`**: a host step under `kRepeatSeconds` (0.0005 s, in raw units until
+the unit is voted: a repeat is exactly 0 in either) is a repeat for up to `kMaxRepeats` (8)
+in a row (`drawnHostTime`, `repeatRun`). On a repeat the journey, the camera, the flash's
+age and the spin and disc clocks stay put, and the last frame's dt (`frameDt`) is reused, so
+the shutter keeps its time and the picture is the same bytes. Two consequences, both meant:
+the controls are still read fresh on a repeat, so a Jump pressed between two draws of one
+instant waits for the next frame; and after 8 repeats a stopped clock counts again, with dt
+0, so its streaks collapse to points, which is what a stopped clock should draw.
+verify.sh's Repeats section renders 8 cases once and with `--repeat 3`: on v0.1.0, 7 of 8
+differed; now 8 of 8 are byte-identical.
+
+**The frame the unit settled on was a frozen frame.** Until the unit vote settles, the
+clock is the wall's; on the frame it settles, a step across the two clocks is meaningless
+(their origins differ), and v0.1.0 took none at all: a frame with nothing in its shutter,
+points, shortly after every load. **On the settling frame the step is the wall clock's own
+step on that frame (`settledStep`)**, then the host's. `--settle` runs Resolume's ms clock
+at 499,000 s with the unit left to the vote (`Rig::Init`'s `voteOnUnit`, frames paced in
+real time with `sleep_until`, since the harness otherwise renders far faster than the wall
+the vote measures against): no frame from the second on flies under a quarter of a frame's
+flight or over four, and the last 12 each fly a sixtieth of a second's to 3.7e-9.
+
+**Resolume reads a source's output as straight alpha.** An effect's input and output are
+premultiplied, a source's output is straight (measured across the fleet in Arena 7.29).
+Slipstream's source wrote premultiplied, so Resolume multiplied by alpha again and every
+faint thing (stars, streak tails, glows) came out darker: a pixel at half was shown at a
+quarter. **The composite still works premultiplied and the source divides by alpha last
+(`StraightAlpha` 1; the Over 0)**: an opaque pixel is exactly as it was. The harness had to
+learn the same: **`Rig::Output()` is the picture as Resolume composites it** (it multiplies
+the source's colour by its alpha), and **`Rig::RawOutput()` is what the plugin wrote**.
+The picture checks, `--out` and `--pipe` read `Output()`; only `--alpha`'s source half and
+`--state` read `RawOutput()`. `--alpha` composites each plugin as Resolume does; its
+negative control (`premultipliedSource`) composites the source as premultiplied, and fails.
+
+**The Over threw a key away.** It made every clear pixel of a keyed clip opaque black, and
+soft edges got black fringes. **The clip's alpha goes through the lens as TRANSPARENCY, 1 −
+a, in the intake's `.a`**, not as coverage: the smear, the rubber band, the whirlpool and the
+lensed sky all filter it with the picture, and an opaque clip's is exactly 0 however it is
+filtered, mipmapped or averaged (0 times any weight is 0, whatever the weights sum to), so an
+opaque clip comes out exactly as opaque as it always has (7 cases, all four channels,
+byte-identical). The scene's alpha is `max( 1 − transparency, opaque )`; the `vec4( 0.0 )`
+`clipAt` returns beyond the frame is transparency 0 (space is opaque, as the Over's space
+has always been), the wormhole's mouth zeroes it, and the black hole's shadow and disc set
+`opaque`. The composite's alpha is then the brightest channel or that, so stars over a clear
+area are as opaque as they are bright. `--alpha`: 12 of 13 failed on v0.1.0, by up to 63.75
+levels; now 13 of 13, at 0.
+
+**The host's GL state was half given back.** v0.1.0's guard restored the viewport, clear
+colour, blend function, depth, cull and scissor, the VAO, array buffer, active unit and
+colour mask, but not the program, the read framebuffer, the textures bound on the units or
+the blend equation, and InitGL was not guarded at all: building the quad through ffglex
+leaves the vertex array and array buffer at 0, and the tables leave texture 0 on the
+active unit. **The ffglex `Scoped*` helpers (and `unbindTextureUnits`)
+reset bindings to 0, not to the host's.** **`ScopedGLState` now wraps InitGL and
+ProcessOpenGL** and restores the program, draw and read framebuffers, units 0 to 7 and the
+active one, the blend equations and the pack and unpack alignment as well; DeInitGL only
+deletes. And **`setAdditiveBlend` must set `GL_FUNC_ADD` itself**: the stars splat with
+`GL_ONE, GL_ONE`, and under a host's `GL_FUNC_REVERSE_SUBTRACT` Hyperspace and Warp were 255
+levels off. `--state` dirties all of it (its own program, eight bound units, read and draw
+framebuffers, VAO, array buffer, blend and its equation, scissor, odd alignments, and an
+inset viewport on one draw) and checks InitGL, four draws of each look and DeInitGL, both
+plugins, and the picture against a clean context's: 14 of 20 failed on v0.1.0; now 20 of
+20, on the software renderer too.
+
+**The log folder was made by a shell.** `diag::init` ran `mkdir -p '<path>'` through
+`std::system()`: a fork of the whole host on its GL thread, and an apostrophe in the path
+ended the quoting, so no folder and no log. **mkdir(2) a component at a time** now (4.8 ms →
+0.6 ms). **Never call `diag::init` from the constructor**; InitGL calls it. The constructor
+is not diskless inside Resolume, though: the first instance calls `installBundled` (the
+presets), and its logger (`presetLog`) calls `diag::init` itself so the line is not lost.
+Outside Arena and Avenue the installer returns before touching anything. `--diag` runs the
+first constructor (under 2 ms, no folder), then InitGL through a path with a `'` and a `"`.
+It needs **its own process**, since the log opens once a process (it refuses otherwise), so
+it is in verify.sh's CHECKS but not in `--negative`.
+
+**Apple's software renderer isn't bit-identical across contexts** (honeydew's trap,
+again): `--state`'s picture bound is 0.5 levels because of it. The GPU measures 0; the
+software renderer up to 0.03. **`--resize` on the software renderer flakes under load**: it
+can miss by 2.16e-6 when the machine is busy with other renders. v0.1.0's code does the
+same, and both pass when run alone; on the GPU it is bit-identical every time.
+
+Unchanged by all of it: the first InitGL in a process still takes about 71 ms, about 56 ms
+of it the lookup tables (once per process), and 4K still costs 1.9 to 11.2 ms by look.
+
 ## Would this hold on another rasteriser, at another raster?
 
-Every GPU check runs at 1280×720 and 320×180; all but `--copies` and `--disc` run again on
-Apple's software renderer at 320×180.
+Every GPU check runs at 1280×720 and 320×180 (v0.1.1's `--alpha` and `--state` at 320×180,
+`--settle` at 64×36); all but `--copies`, `--disc`, `--approach`, `--chord` and v0.1.1's
+`--settle`, `--diag` and `--alpha` run again on Apple's software renderer at 320×180.
 
 - `--streak`, `--copies`: bins of 2σ (4σ) px, the light measured over a strip 5σ + 1 px
   each side; σ ≥ 0.6 px, where a sampled Gaussian sums to 1 within 0.2%. Tolerance 2%
@@ -250,7 +349,24 @@ Apple's software renderer at 320×180.
   floor gave 40%).
 - `--seam`: a ratio of two means of the same texture, three to one.
 - `--resize`: bit equality between two runs in one context; would not hold across
-  contexts on Apple's software renderer (honeydew's trap), and is not asked to.
+  contexts on Apple's software renderer (honeydew's trap), and is not asked to. Even in
+  one context the software renderer can miss by 2.16e-6 when the machine is busy (the
+  v0.1.0 code too; both pass alone): rerun it on a quiet machine before suspecting a change.
+- `--settle` (v0.1.1): CPU state only (the camera's distance flown), at 64×36; a quarter
+  and four frames' flight either side for the switch, 1e-6 once on the host's clock. Paced
+  by the wall clock, so not on the software renderer.
+- `--state` (v0.1.1): GL state by query, exact; the picture against a clean context's
+  within 0.5 levels, because the software renderer is not bit-identical across contexts
+  (measured 0 on the GPU, up to 0.03 on the software renderer). A blend equation left to
+  the host is 255.
+- `--alpha` (v0.1.1): the source against its own developed exposure, 0.5 levels over the
+  pixels between 2 and 253; the Over in 8-bit levels within 1; the opaque case exact.
+  Measured 0 everywhere on the GPU. Some forty renders, six minutes on the software
+  renderer, so GPU only.
+- `--diag` (v0.1.1): no picture; timings against bounds of 2 ms (first constructor) and
+  0.5 ms (the median of 50), with a shell's fork and exec several ms.
+- Repeats (verify.sh, v0.1.1): `cmp` of two PNGs at 320×180, drawn once and with
+  `--repeat 3`; the guard is on host time, not pixels, so the raster does not matter.
 
 ## Mutation testing
 
@@ -264,16 +380,23 @@ escaping b and b u_end read back wrong (`--einstein`), b u_end stored with the w
 and the Over's clip at the coarsest mip (`--approach`), the white hole's frame lit from
 its start (`--plunge`), the twisted streaks' fade (`--chord`), the camera's trapezoids
 (`--clock`), entry's rate, the steps off both rests and the Fader's wrap
-(`--journey`), the orbit equation's 3u² (`--geodesic`), ȳ's peak (`--planck`).
+(`--journey`), the orbit equation's 3u² (`--geodesic`), ȳ's peak (`--planck`). Re-run for
+v0.1.1 by verify.sh (2026-11-29): all 23 still caught. No mutant was added for v0.1.1's
+fixes; each has a check that failed on v0.1.0's code instead (the traps above), and
+`--alpha` a negative control (21 in `--negative`, 20 before).
 
 ## What is verified and what is assumed
 
 Verified, on this Mac (M4 Max, macOS 26) and its software renderer: everything in the
 README's Status table. Assumed, and not checked by anything:
 
-- that Resolume on macOS loads it (oxbow does; on Windows the fleet's Arena gate loads
-  both in Arena 7.27.1 on win-lab, under Mesa llvmpipe, and checks their parameters and
-  that each control moves the picture);
+- that Resolume on macOS plays it as the harness does. v0.1.1 loads in Arena 7.29, and its
+  twelve presets were listed, recalled exactly (`arena_presets.py check`) and drawn as
+  stills (`shots`), all through the REST API; nobody has watched a trip in Arena by eye, so
+  the repeat guard, the switch, the alpha and the GL state are proven by the harness against
+  what Arena does, not seen in Arena. oxbow loads both. On Windows the fleet's Arena gate
+  loaded v0.1.0's two in Arena 7.27.1 on win-lab, under Mesa llvmpipe, and checked their
+  parameters and that each control moves the picture; v0.1.1 on Windows: WINDOWS_PENDING;
 - that the films look like this. The looks were judged by eye on harness renders, not
   against footage;
 - that the sky's seams are gone: judged by eye on a render at Field of View 120°.
@@ -307,7 +430,8 @@ the release session, from langton's demo. What a reader of it must know:
   scrubbed back through the flash points and wrapped round, the Wormhole's way out, the
   white hole crossed at different points of a frame, raster changes, a stalled, reversed
   and jumping clock), reading every active uniform back with glGetUniform after each
-  frame. **Identical**: every line, every frame's CPU doubles, all 957,696 uniform values.
+  frame. **Identical**: every line, every frame's CPU doubles, all 957,696 uniform values
+  (967,672 from v0.1.1, with `StraightAlpha`).
 - **Two things had to be taken out for that to be exact, and both are measured instead.**
   V8's Math is not Apple's libm: about one distinct exp, expm1, asin or sin/cos result in
   ten differs in the last bit (pow and log2 never did). `libm_record.c` is interposed
@@ -358,8 +482,18 @@ the release session, from langton's demo. What a reader of it must know:
   (default), `grid`, `spot`, `bars`, `ramp`, `detail`, `alpha`; the blackbody table falls
   back to RGBA16F (said under the picture) without OES_texture_float_linear; the
   harness's test hooks not ported, their uniforms sent at the plugin's operating values;
-  the clock's unit vote not ported (the page's unit is seconds). Paused, dt is 0, so the
-  streaks are points: the plugin's behaviour with a stopped clock, not hidden.
+  the clock's unit vote not ported (the page's unit is seconds), and with it v0.1.1's
+  step at the switch. v0.1.1's repeat guard is ported (`kRepeatSeconds`, `kMaxRepeats`):
+  paused, the first eight draws hold the last frame and the ninth is a stopped clock, dt 0,
+  so the streaks are points: the plugin's behaviour with a stopped clock, not hidden.
+- **v0.1.1's alpha (2026-11-29).** The FRAME block sends `StraightAlpha` 1 for the source,
+  as the plugin does, and the cross-check holds it to that; the page's GL half then sets it
+  to 0, because the kit's canvas is premultiplied, and straight colour there would show the
+  faint light too bright. The cross-check's native build of the plugin class links
+  `demo/tools/crosscheck/arena_presets_stub.cpp` in place of `source/ArenaPresets.cpp`
+  (there is no Resolume preset folder to write into). `demo/shaders.js` was regenerated
+  with `check_shaders.py --write`. The Arena presets are Resolume's menu, not a control,
+  and are not on the page.
 - **Differences, all said on the page**: the CPU half and the frame logic are ports (and
   how each is checked); GLSL ES 3.00 (the star pass's vertex-stage blackbody fetch has
   ES's default lowp sampler, which the kit does not override); no audio (the plugin has
@@ -380,10 +514,70 @@ the release session, from langton's demo. What a reader of it must know:
 - `stoatworks-backend/resolume-demo/sync.sh` does not list slipstream yet: add it, or the
   vendored kit here is one nothing checks.
 
+## Arena-native presets (v0.1.1)
+
+Twelve presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`). SW Slipstream, under
+Sources: Clean Lightspeed (Hyperspace, no tunnel, 6,000 whiter stars, 216° shutter), Blue
+Tunnel (Hyperspace, Tunnel 1, Top Speed 0.6, 75°, +0.5 stop), Rubber-Band Warp (Stretch
+0.9, Dispersion 0.6, 8,000 stars), Amber Whirlpool (Tint 0.08, Swirl 0.7, Clouds 0.9),
+Doppler-Off Black Hole (Doppler 0, Disc 0.9, Tilt 0.95, Size 0.5) and Blue-Hot Disc (Disc
+Heat 0.7, about 16,000 K, Tilt 0.75, Size 0.6, Hole Size 0.22, Corona 0.6). SW Slip Over,
+under Video Effects: Clip to Lightspeed (Clip Depth 0.45, Tunnel 0.3, Clip Through 0.35),
+Clip Rides Ahead (Clip Depth 0.85, Clip Through 0.7, no tunnel, Flash 0.4), Clip Snap Warp
+(Stretch 0.9, Clip Through 0.15), Clip Whirlpool (Swirl 0.65, Clouds 0.6, Clip Through
+0.5), Lensed Clip (Disc 0, Hole Size 0.2, Corona 0.15) and Clip Behind a Disc (the
+defaults, Disc Heat 0.35, Corona 0.3). Every one sets the Look and the Flight and Light
+groups (Cruise Speed at its default in all twelve) and its own look's group; a control a
+preset doesn't name is written at its default.
+
+- **There is no Preset control, so every preset is Arena-only and `presets/arena.json` is
+  written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake`
+  (`arena_presets_embed(slipstream_core … SR01)`) compiles that in, so commit both: the
+  build needs nothing but CMake. verify.sh's "Arena presets" step runs the kit's
+  `build . --check` and fails if the XML is stale; it is skipped loudly when the kit is
+  missing (`ARENA_PRESETS_KIT` overrides the path).
+- **One ledger for both plugins.** The XML is embedded in `slipstream_core`, the OBJECT
+  library both bundles link, so each bundle carries all twelve, and the ledger is keyed
+  `SR01` for both: whichever loads first writes both folders, and the other finds the set
+  installed.
+- **Choices are written by option NAME** ("Hyperspace", "Black Hole"), looked up in
+  `presets/arena-schema.json`'s stored values, never by position.
+- **`keep` (no preset touches them):** Drive, Engage and Journey (how and where the trip
+  is), Entry, Transit, Exit and Cruise Time (the show's), Heading X and Y (framing); in the
+  Over also Mix and Arena's Opacity. Jump is an event and is never stored; the About block
+  is text and buttons and is never carried. Because Engage and Journey are kept, recalling a
+  preset never starts or stops a trip: write what a preset sets, not how a trip through it
+  looks.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the control
+  list into `presets/arena-schema.json` (redo it when a control changes); `check` and
+  `shots` need Arena restarted on the new build, because it reads the preset folder once,
+  at startup.
+- **The install:** the constructor calls `installBundled` once per process, only inside
+  Arena or Avenue. It replaces only a preset it wrote and the user hasn't edited, and never
+  deletes one, so a renamed or dropped preset stays on users' disks: keep the names stable.
+  A missing group folder is installed again from scratch. `STOATWORKS_ARENA_PRESETS=off`
+  stops it. `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by
+  the kit's `sync.sh`: fix the master, never here.
+- **In Arena 7.29 on macOS** (2026-11-29) all twelve were listed and recalled exactly
+  (`check`) and drawn as stills on a test picture (`shots`, contact sheet), never watched
+  moving.
+- **Don't read the contact sheet as a fault.** The stills are taken 10 s after each preset
+  opened, with Drive on Loop (a kept control, so at its default), which lands just after
+  the end of the first trip. The Hyperspace and Warp presets show plain space there; the
+  Wormhole and Black Hole presets (Amber Whirlpool, Doppler-Off Black Hole, Blue-Hot
+  Disc; Clip Whirlpool, Lensed Clip, Clip Behind a Disc) show the fading white-out. `sliptest` at the same moment
+  gives the same wash (flash 0.18 at 10 s, 0.03 by 11.5 s): the look working as designed.
+  Don't describe those presets from the stills.
+
 ## Not done, and open questions
 
-- Never loaded into Resolume on macOS; on Windows only by the fleet's gate; no GPU but this
-  Mac's and llvmpipe.
+- In Resolume on macOS only driven through REST (v0.1.1 in Arena 7.29: the presets listed,
+  recalled and drawn as stills); nobody has watched a trip in Arena by eye. On Windows only
+  v0.1.0, by the fleet's gate; v0.1.1 on Windows: WINDOWS_PENDING. No GPU but this Mac's and
+  llvmpipe.
 - **The Wormhole's clouds boil at the edges in transit.** Near the frame's edges the clouds
   are close and run past about two noise cells a frame at the default Top Speed, more than
   any shutter blurs: consecutive frames there are different pictures (correlation about 0,
@@ -398,4 +592,4 @@ the release session, from langton's demo. What a reader of it must know:
 - Kerr: a spinning hole (the shadow's flat side, frame dragging) is the obvious upgrade to
   the black hole, at the cost of 3D tables.
 - The plunge and the white hole are cheats; nothing below d = 3.05 is physics.
-- No OpenFX port, no presets.
+- No OpenFX port, no Preset control (the twelve presets are Arena-only).

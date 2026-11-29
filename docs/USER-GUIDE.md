@@ -24,7 +24,7 @@ Warp a moment after the snap (0.35). Bottom left, the Wormhole's mouth of cloud 
 (0.20). Bottom right, the Black Hole held in transit (0.5), its right-hand side, which is coming
 towards you, the brighter. Each panel is a whole 1280 × 720 frame at half size.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release, and early days. Everything
+> **Before you rely on this:** this is **v0.1.1**, and it's still early days. Everything
 > below was measured offline by a harness (`sliptest`) that drives the plugins' own classes in a
 > headless GL context, and `tools/verify.sh` passes on macOS 26.4.1 on an Apple M4 Max, running its
 > picture checks at 1280×720 and 320×180 on the GPU and again on Apple's software renderer. A
@@ -34,16 +34,18 @@ towards you, the brighter. Each panel is a whole 1280 × 720 frame at half size.
 > Einstein ring within 0.03 px of where the harness's own ray tracer puts it, and the corona's
 > brightest ring sits on the shadow's edge although nothing draws it there. As a hole comes in from
 > far away, the Over's clip matches the clip itself to within a level in 255 on average wherever the
-> hole bends it by less than a tenth of a pixel. Twenty models broken on purpose and twenty-three
-> one-character changes to the shipped code are all caught, and all 67 controls (32 in the source,
-> 35 in the Over) change the picture. The only host it's been run in on a Mac is the fleet's own
-> test host, `oxbow`, so it has **never been loaded into Resolume on macOS**.
+> hole bends it by less than a tenth of a pixel. Twenty-one models broken on purpose and
+> twenty-three one-character changes to the shipped code are all caught, and all 67 controls (32 in
+> the source, 35 in the Over) change the picture. On a Mac, Resolume has only driven v0.1.1
+> through Arena's REST API: both plugins load in Arena 7.29, and all twelve presets are listed,
+> each recalls exactly, and each was drawn there as a still on a test picture. Nobody has watched
+> a trip in Arena by eye. The fleet's own test host, `oxbow`, has run both plugins too.
 >
-> **On Windows it has been in Resolume.** In Arena 7.27.1 on win-lab (a virtual machine with
+> **On Windows v0.1.0 has been in Resolume.** In Arena 7.27.1 on win-lab (a virtual machine with
 > software rendering and no GPU), both plugins load and register as `SW Slipstream` and `SW Slip
 > Over`, every control is as declared, both render, and Arena's log stays clean: all of the fleet's
-> Arena checks that can run there passed, three times, the last on this release's own Windows
-> download. Each control is
+> Arena checks that can run there passed, three times, the last on v0.1.0's own Windows
+> download. v0.1.1 on Windows: WINDOWS_PENDING. Each control is
 > measured against a still picture, so the ones that only act over time (Engage, the four times and
 > Flash) can't show there, and others need the right look or moment of the trip first: 18 of the
 > source's controls changed the picture outright and 21 or 22 of the Over's, with the rest needing a
@@ -65,7 +67,7 @@ towards you, the brighter. Each panel is a whole 1280 × 720 frame at half size.
 Every download has both plugins in it: **SW Slipstream** (a source) and **SW Slip Over** (an
 effect), as `Slipstream.bundle` and `Slipstream Over.bundle` on macOS and `Slipstream.dll` and
 `Slipstream Over.dll` on Windows. Get them from the
-[`v0.1.0` release on GitHub](https://github.com/stoatworks-labs/slipstream/releases/tag/v0.1.0)
+[`v0.1.1` release on GitHub](https://github.com/stoatworks-labs/slipstream/releases/tag/v0.1.1)
 or the [project page](https://stoatworks-labs.com/software/slipstream/), drop both into
 Resolume's effects folder and restart Resolume:
 
@@ -569,8 +571,10 @@ captured from Resolume. Top, Hyperspace at Journey 0.30 with Clip Depth 0 (left)
 Bottom, Warp and the Wormhole in transit with Clip Through 1. Each panel is a whole 1280 × 720 frame
 at half size.*
 
-**Mix** (0 to 1, default 1). The whole effect against your clip. At 1 the output is opaque whatever
-your clip's alpha; at 0 your clip comes back untouched, alpha and all.
+**Mix** (0 to 1, default 1). The whole effect against your clip. At 0 your clip comes back
+untouched, alpha and all. From v0.1.1 the effect at 1 keeps your clip's transparency too (see *The
+source is transparent where space is empty*); before, it made every clear part of a keyed clip
+opaque black.
 
 ---
 
@@ -604,10 +608,93 @@ to a broadcast feed or a big screen in front of an audience.
 
 ## The source is transparent where space is empty
 
-SW Slipstream's output is premultiplied: empty space is transparent, and a star, a streak or the
-tunnel is as opaque as it is bright, so the layer goes over whatever is below it. The black hole's
-shadow and disc are opaque, and so is the plunge's fade to black, which blacks out the layers under
-it too. Use it on Add or Screen for stars over a picture.
+In SW Slipstream empty space is transparent, and a star, a streak or the tunnel is as opaque as it
+is bright, so the layer goes over whatever is below it. The black hole's shadow and disc are
+opaque, and so is the plunge's fade to black, which blacks out the layers under it too. Use it on
+Add or Screen for stars over a picture.
+
+From v0.1.1 its output is straight alpha, which is how Resolume reads a source. Before, it was
+premultiplied, so Resolume darkened the faint light a second time: faint stars, the tails of the
+streaks and the glows came out too dark over the layers below. An opaque pixel, the black hole's
+shadow for one, looks as it always did.
+
+**SW Slip Over keeps your clip's transparency** from v0.1.1, through every look. Where a keyed clip
+is clear, the effect is clear, and the clear parts are lensed and smeared with the picture, so a
+cut-out smears into hyperspace as a cut-out. Soft edges keep their softness, without the black
+fringes they used to get. The stars and flashes over a clear part are as opaque as they are
+bright, as in the source. Some things stay opaque whatever the clip: the space from beyond the
+frame that a look pulls into view (the corners of the whirlpool, the black hole's sky outside your
+clip), the wormhole's mouth of cloud, and the black hole's shadow and disc. An opaque clip looks
+exactly as it did before.
+
+---
+
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the panel, has six presets for
+each plugin, twelve in all. Neither plugin has a Preset control of its own, so all twelve are
+Arena-only. Every one sets the **Look**, the Flight and Light groups (**Cruise Speed** stays at its
+default in all twelve) and its own look's group, and in the Over **Clip Depth** and **Clip
+Through**. A control a preset doesn't name goes to its default.
+
+**SW Slipstream**, under Sources:
+
+- **Clean Lightspeed**: Hyperspace with no tunnel (Tunnel 0), only the lines. 6,000 stars, whiter
+  than the default (Star Colour 0.35), a 216° shutter (0.6), Flash 0.6.
+- **Blue Tunnel**: Hyperspace with the tunnel at full (Tunnel 1) in the default blue (Tint 0.6),
+  Top Speed about 1.6 times the look's own (0.6), a 75° view (0.55), half a stop more exposure
+  (0.5625) and a brighter flash (0.85).
+- **Rubber-Band Warp**: Warp with a harder rubber band (Stretch 0.9) and more colour split
+  (Dispersion 0.6), 8,000 stars, more coloured (Star Colour 0.8), a cyan-blue tint (0.55) and
+  Flash 0.8.
+- **Amber Whirlpool**: the Wormhole in amber (Tint 0.08, just short of gold), twisted harder
+  (Swirl 0.7, about 4.2 turns), thicker cloud (Clouds 0.9), a 70° view (0.5), half a stop up
+  (0.5625), 3,000 stars.
+- **Doppler-Off Black Hole**: the Black Hole with Doppler at 0, so the disc is mirror-symmetric and
+  evenly lit, the way one well-known black hole film did it (see *Black Hole*). The disc a little
+  brighter (Disc 0.9), reaching further out (Disc Size 0.5) and nearer edge on (Disc Tilt 0.95,
+  about 86°) than the default, at the default 4,500 K; 6,000 stars, Star Colour 0.5.
+- **Blue-Hot Disc**: the Black Hole with its disc at about 16,000 K (Disc Heat 0.7) and full
+  brightness (Disc 1), tilted to about 68° (0.75) so more of its face shows, reaching further out
+  (Disc Size 0.6) round a smaller shadow (Hole Size 0.22), a brighter corona (0.6), half a stop
+  down (0.4375).
+
+**SW Slip Over**, under Video Effects:
+
+- **Clip to Lightspeed**: Hyperspace with your clip nearer (Clip Depth 0.45, about 0.16 field
+  depths against the default 0.3), so it smears more; a fainter tunnel (0.3), a little more of the
+  clip in transit (Clip Through 0.35), 3,000 stars, a 216° shutter.
+- **Clip Rides Ahead**: Hyperspace with your clip far ahead (Clip Depth 0.85, about one field
+  depth), so it smears less; most of it still there in transit (Clip Through 0.7), no tunnel,
+  2,000 stars and a gentler flash (0.4).
+- **Clip Snap Warp**: Warp with a harder rubber band (Stretch 0.9), less of the clip left behind the
+  streaks at warp (Clip Through 0.15), 6,000 stars, more coloured (Star Colour 0.8), Dispersion
+  0.5, a cyan-blue tint (0.55) and a brighter flash (0.85).
+- **Clip Whirlpool**: the Wormhole twisted a little harder (Swirl 0.65, about 3.9 turns), thinner
+  cloud (Clouds 0.6) with twice the default share of your clip's colour in it (Clip Through 0.5),
+  a 70° view, 3,000 stars.
+- **Lensed Clip**: the Black Hole with no disc (Disc 0), so it's your clip bent round a smaller
+  shadow (Hole Size 0.2) under a faint corona (0.15); a 70° view, 2,000 stars.
+- **Clip Behind a Disc**: the Black Hole near its defaults, the disc a little hotter (Disc Heat
+  0.35, about 5,700 K against 4,500 K) and the corona a touch fainter (0.3).
+
+`presets/arena.json`, in the source, has the exact names and values; the group sections above say
+what each value does.
+
+The presets leave alone how and where the trip is (**Drive**, **Engage**, **Journey**), the four
+timings (**Entry Time**, **Transit Time**, **Exit Time**, **Cruise Time**: those are the show's),
+**Heading X** and **Heading Y** (that's your framing), and in the Over **Mix** and Arena's own
+Opacity. **Jump** is an event and is never stored. Because Engage and Journey are left alone,
+recalling a preset doesn't start or stop a trip, and a preset with another Look picks up at the
+same place on the trip, as changing Look by hand does.
+
+There's nothing to install. The first time Arena or Avenue loads either plugin, it writes all
+twelve into `Documents/Resolume Arena/Presets/Sources/SW Slipstream/` and `Documents/Resolume
+Arena/Presets/Video Effects/SW Slip Over/` (Avenue's own folders in Avenue) before Resolume reads
+them, so they're there on the first launch. Loaded anywhere but Resolume, it writes nothing.
+Slipstream only replaces a preset it wrote and you haven't changed: edit one and yours stays,
+delete one and it stays gone. Delete the `SW Slipstream` or `SW Slip Over` folder to get its six
+back, or set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
 
 ---
 
@@ -664,6 +751,17 @@ because Resolume's clock grows to hundreds of millions of milliseconds, where a 
 frame from the next; the harness checks every frame's step at 499,000 seconds in. Changing the
 composition's size mid-trip carries on where it was.
 
+From v0.1.1 the frame where the plugin switches from its own clock to the host's moves on by that
+frame's own time, like any other. Before, it moved on by none, so shortly after you added either
+plugin there was one frozen frame with its streaks collapsed to points.
+
+Resolume draws some frames more than once at the same moment, for its preview, its output and its
+thumbnails. From v0.1.1 a second draw of the same moment is identical to the first. Before, it had
+no time in its shutter, so on that draw the streaks collapsed to points and the Over's smear
+vanished, and the output disagreed with the preview. The controls are still read fresh on a repeat,
+so a **Jump** pressed between two draws of one moment waits for the next frame. If the host's
+clock really stops, everything stops, as above, and the streaks are points.
+
 ---
 
 ## How it works
@@ -703,9 +801,12 @@ Measured by the offline harness (`sliptest --bench`) on an Apple M4 Max, the med
 Wormhole aside, that's under a tenth of a 60 fps frame at 720p and 1080p, and up to about a third
 at 4K. The Wormhole's clouds are three layers of noise bent through more noise at every pixel,
 which costs about two thirds of a 60 fps frame at 4K. These are the README's figures, measured on a
-quiet machine just before the last fixes went in; timed back to back with the build before them on a
-busy machine, the released build came out within a quarter either way in every row, with no
-pattern. Nothing was timed inside Resolume, and nothing was timed on Windows.
+quiet machine just before the last fixes for v0.1.0 went in; timed back to back with the build
+before them on a busy machine, the released build came out within a quarter either way in every
+row, with no pattern. v0.1.1's fixes changed nothing measurable: benched again at 4K, the six rows
+ran 1.9 to 11.2 ms. The first instance after Resolume starts takes about 71 ms to set up its
+graphics, most of that the tables of light paths and colours, which are built once. Nothing was
+timed inside Resolume, and nothing was timed on Windows.
 
 ---
 
@@ -745,6 +846,21 @@ on its own in normal space.
 **The disc runs off the frame.** Hole Size or Field of View is up, which puts the camera nearer the
 hole. Turn one of them, or Disc Size, down.
 
+**The output shows points where the preview shows streaks.** From v0.1.1 it shouldn't. Resolume
+draws the same moment again for the preview, the output and a thumbnail, and the second draw used
+to have no time in its shutter. If you still see it, it's a bug worth reporting, with the host and
+version.
+
+**Faint stars look too dark over the layer below.** From v0.1.1 they shouldn't: SW Slipstream now
+hands Resolume straight alpha, which is what Resolume expects of a source.
+
+**A keyed clip turns black in SW Slip Over.** From v0.1.1 it shouldn't: the clear parts stay clear
+through every look. The space a look pulls in from beyond the frame, the wormhole's mouth and the
+black hole's shadow and disc are opaque on purpose.
+
+**Recalling a preset didn't start a jump.** It isn't meant to. Presets leave Drive, Engage and
+Journey alone, so the trip carries on as it was; see *Presets in Resolume's preset menu*.
+
 **Neither plugin is in the browser.** Check the folder under *Installing*, and that Resolume was
 restarted.
 
@@ -757,13 +873,23 @@ Windows  %LOCALAPPDATA%\slipstream\logs\slipstream.YYYY-MM-DD.log
 ```
 
 It records the GL vendor, renderer and version at load, which shader failed if one did, and whether
-the buffers couldn't be allocated.
+the buffers couldn't be allocated. In Resolume it also records what the preset installer did. From
+v0.1.1 the log is written even when your home folder or the log path has an apostrophe in its name,
+and making its folder no longer starts a shell, which makes loading about 4 ms quicker.
+
+From v0.1.1 the plugin also hands Resolume's drawing state back exactly as it found it, when it
+loads as well as on every frame, and Hyperspace and Warp no longer depend on a blend mode the host
+left set: before, a host that left an unusual one could spoil their stars entirely.
 
 ---
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS**, only into `oxbow`. For Windows, see the box at the top.
+- **In Resolume on macOS, only driven through Arena's REST API.** v0.1.1 loads in Arena 7.29, and
+  its twelve presets are listed, recalled exactly and drawn as stills on a test picture; nobody
+  has watched a trip in Arena's window. The v0.1.1 fixes are proven by the harness, not in
+  Resolume. It's also run in `oxbow`. For Windows, see the box at the top.
+  v0.1.1 on Windows: WINDOWS_PENDING.
 - **On a Mac, only ever run on an Apple M4 Max** and Apple's software renderer, although the macOS
   build has an Intel slice.
 - **The Wormhole's clouds flicker at the frame's edges in transit** at the default Top Speed, where
@@ -783,7 +909,8 @@ the buffers couldn't be allocated.
 - **No beat sync and no audio input.** Map Jump or Engage to a cue, or set the times in bars.
 - **The looks were judged by eye** on the harness's renders, and the only clip they've been measured
   on is the harness's test card.
-- **No presets and no OpenFX version.**
+- **No Preset control**: the twelve presets are only in Resolume's own menu. **No OpenFX
+  version.**
 
 ---
 
