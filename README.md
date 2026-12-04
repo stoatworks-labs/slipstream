@@ -7,7 +7,7 @@
 > eye. On macOS it is also loaded by [oxbow](https://github.com/stoatworks-labs/oxbow), a real
 > FFGL host that is not Resolume. On Windows the fleet's gate loaded v0.1.0's two plugins in
 > Resolume Arena 7.27.1 on a software renderer, checked their controls and rendered through
-> them; v0.1.1 on Windows: WINDOWS_PENDING. No one has played a show with it.
+> them; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped). No one has played a show with it.
 > Everything below is measured by an offline harness that drives the real plugin classes
 > in a headless GL context, on this Mac's GPU at two rasters and again on Apple's software
 > renderer. `sliptest --streak` holds a star's streak to a simulation of an open shutter
@@ -333,7 +333,7 @@ process; that hasn't changed either.
 
 ### In Resolume, on Windows
 
-v0.1.1 on Windows: WINDOWS_PENDING.
+v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 
 For v0.1.0, the fleet's Arena gate (`plugin-bench`, on win-lab: Resolume Arena 7.27.1 under
 Mesa's llvmpipe software renderer) took the Windows build: both DLLs load, both plugins register

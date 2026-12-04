@@ -45,7 +45,7 @@ towards you, the brighter. Each panel is a whole 1280 × 720 frame at half size.
 > software rendering and no GPU), both plugins load and register as `SW Slipstream` and `SW Slip
 > Over`, every control is as declared, both render, and Arena's log stays clean: all of the fleet's
 > Arena checks that can run there passed, three times, the last on v0.1.0's own Windows
-> download. v0.1.1 on Windows: WINDOWS_PENDING. Each control is
+> download. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped). Each control is
 > measured against a still picture, so the ones that only act over time (Engage, the four times and
 > Flash) can't show there, and others need the right look or moment of the trip first: 18 of the
 > source's controls changed the picture outright and 21 or 22 of the Over's, with the rest needing a
@@ -889,7 +889,7 @@ left set: before, a host that left an unusual one could spoil their stars entire
   its twelve presets are listed, recalled exactly and drawn as stills on a test picture; nobody
   has watched a trip in Arena's window. The v0.1.1 fixes are proven by the harness, not in
   Resolume. It's also run in `oxbow`. For Windows, see the box at the top.
-  v0.1.1 on Windows: WINDOWS_PENDING.
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 - **On a Mac, only ever run on an Apple M4 Max** and Apple's software renderer, although the macOS
   build has an Intel slice.
 - **The Wormhole's clouds flicker at the frame's edges in transit** at the default Top Speed, where

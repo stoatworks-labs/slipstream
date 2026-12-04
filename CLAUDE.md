@@ -218,7 +218,7 @@ shader's second half).
 - **In Resolume on macOS, only driven through REST**: v0.1.1 loaded in Arena 7.29, all
   twelve presets listed and recalled exactly and drawn as stills on a contact sheet; nobody
   has watched a trip in Arena by eye. Also `oxbow`. On Windows v0.1.0 met the fleet's Arena
-  gate (`plugin-bench`, win-lab, Mesa llvmpipe); v0.1.1 on Windows: WINDOWS_PENDING. No GPU
+  gate (`plugin-bench`, win-lab, Mesa llvmpipe); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped). No GPU
   but this Mac's and llvmpipe has run it.
 - No OpenFX port, no Preset control (the twelve presets are Arena-only), no beat sync.
 

@@ -13,7 +13,7 @@ maybe with a corona effect and an event horizon".
 Public at github.com/stoatworks-labs/slipstream, released at **v0.1.0** on 2026-10-25.
 **v0.1.1** adds Arena-native presets (twelve, six a plugin, below) and the fixes under
 "Resolume's habits, found for v0.1.1" in the traps. On macOS Resolume has only driven it
-through its REST API (the presets); v0.1.1 on Windows: WINDOWS_PENDING.
+through its REST API (the presets); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped).
 
 ## The one idea
 
@@ -396,7 +396,7 @@ README's Status table. Assumed, and not checked by anything:
   the repeat guard, the switch, the alpha and the GL state are proven by the harness against
   what Arena does, not seen in Arena. oxbow loads both. On Windows the fleet's Arena gate
   loaded v0.1.0's two in Arena 7.27.1 on win-lab, under Mesa llvmpipe, and checked their
-  parameters and that each control moves the picture; v0.1.1 on Windows: WINDOWS_PENDING;
+  parameters and that each control moves the picture; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped);
 - that the films look like this. The looks were judged by eye on harness renders, not
   against footage;
 - that the sky's seams are gone: judged by eye on a render at Field of View 120°.
@@ -576,7 +576,7 @@ preset doesn't name is written at its default.
 
 - In Resolume on macOS only driven through REST (v0.1.1 in Arena 7.29: the presets listed,
   recalled and drawn as stills); nobody has watched a trip in Arena by eye. On Windows only
-  v0.1.0, by the fleet's gate; v0.1.1 on Windows: WINDOWS_PENDING. No GPU but this Mac's and
+  v0.1.0, by the fleet's gate; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded both plugins with every control as declared and listed and recalled all 12 presets exactly; the gate passed 15 checks and failed none (2 skipped). No GPU but this Mac's and
   llvmpipe.
 - **The Wormhole's clouds boil at the edges in transit.** Near the frame's edges the clouds
   are close and run past about two noise cells a frame at the default Top Speed, more than
