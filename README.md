@@ -38,15 +38,15 @@ opening, the Black Hole held.</sub>
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/slipstream/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/slipstream/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`slipstream-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/slipstream/releases/download/v0.1.0/slipstream-0.1.0-macos-universal.dmg) | 526 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`slipstream-macos-universal.zip`](https://github.com/stoatworks-labs/slipstream/releases/latest/download/slipstream-macos-universal.zip) | 460 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`slipstream-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/slipstream/releases/download/v0.1.1/slipstream-0.1.1-macos-universal.dmg) | 616 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`slipstream-macos-universal.zip`](https://github.com/stoatworks-labs/slipstream/releases/latest/download/slipstream-macos-universal.zip) | 539 KB |
 
 </details>
 
@@ -55,8 +55,8 @@ opening, the Black Hole held.</sub>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`slipstream-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/slipstream/releases/download/v0.1.0/slipstream-0.1.0-windows-x86_64-setup.exe) | 254 KB |
-| x64 · .zip archive | [`slipstream-windows-x86_64.zip`](https://github.com/stoatworks-labs/slipstream/releases/latest/download/slipstream-windows-x86_64.zip) | 271 KB |
+| x64 · .exe installer | [`slipstream-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/slipstream/releases/download/v0.1.1/slipstream-0.1.1-windows-x86_64-setup.exe) | 299 KB |
+| x64 · .zip archive | [`slipstream-windows-x86_64.zip`](https://github.com/stoatworks-labs/slipstream/releases/latest/download/slipstream-windows-x86_64.zip) | 327 KB |
 
 </details>
 
